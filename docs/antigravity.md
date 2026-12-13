@@ -42,7 +42,13 @@ Instead, configure a Network secret in Antigravity:
 
 The Antigravity egress proxy attaches the header only to outbound `https://api.github.com` requests, keeping the token out of the VM environment while allowing `nix flake metadata`, `nix develop`, and `nix flake check` to fetch `github:` inputs reliably.
 
-## 4. Verification checklist on a fresh remote VM
+## 4. Binary cache reads and remote-VM warming with Cachix
+
+Configure public Cachix caches with `cachixCaches` in `lib.mkAntigravitySetup` so fresh VMs substitute prebuilt `x86_64-linux` store paths over HTTPS with zero read authentication.
+To warm the cache directly from remote VMs without exposing a write token in the VM environment, add a second Antigravity Network secret scoped to `app.cachix.org` (`Authorization: Bearer <token>`) and use `lib.mkCachixWatchExec` or `lib.mkCachixPostBuildHook`.
+See [Cachix binary cache and remote-VM warming](binary-cache.md) for the full configuration and SecretSpec examples.
+
+## 5. Verification checklist on a fresh remote VM
 
 On a fresh remote conversation:
 

@@ -8,7 +8,8 @@ Remote AI coding agent VMs start without Nix and introduce environment-specific 
 
 - **Idempotent Determinate Nix installation**: skips download when `/nix/var/nix/profiles/default/bin/nix` is already executable (such as in a restored filesystem snapshot), otherwise installs Determinate Nix with `install linux --no-confirm` under `systemd` or `install linux --init none --no-confirm` without `systemd`.
 - **Non-login `PATH` fix**: symlinks `/nix/var/nix/profiles/default/bin/nix*` into `/usr/local/bin/` so subsequent non-login tool subshells that inherit `__ETC_PROFILE_NIX_SOURCED=1` while resetting `PATH` still resolve `nix`.
-- **Declarative `/etc/nix/nix.custom.conf`**: renders `experimental-features`, `max-jobs`, `cores`, `extra-substituters`, `extra-trusted-public-keys`, and extra lines without embedding secrets.
+- **Declarative `/etc/nix/nix.custom.conf`**: renders `experimental-features`, `max-jobs`, `cores`, `cachixCaches`, `extra-substituters`, `extra-trusted-public-keys`, optional `post-build-hook`, and extra lines without embedding secrets.
+- **Optional Cachix cache warming**: generates `cachix watch-exec` and Nix `post-build-hook` helpers that push newly built derivations when `CACHIX_AUTH_TOKEN` is set and degrade cleanly to read-only mode when absent.
 - **Zero external coupling**: the generated bootstrap script requires only POSIX `sh`, `curl`, and `root` or passwordless `sudo`.
 
 ## Packages
@@ -41,8 +42,15 @@ Build any generated artifact with `nix build`:
       bootstrap = remote-agent-nix-bootstrap.lib.mkRemoteNixBootstrap {
         inherit pkgs;
         initMode = "auto"; # "auto" | "systemd" | "none"
+        cachixCaches = [
+          {
+            name = "my-cache";
+            publicKey = "my-cache.cachix.org-1:...";
+          }
+        ];
         extraSubstituters = [ "https://cache.example.org" ];
         extraTrustedPublicKeys = [ "cache.example.org-1:..." ];
+        postBuildHook = "/etc/nix/cachix-post-build-hook.sh"; # optional
         maxJobs = 2;
         cores = 2;
       };
@@ -58,11 +66,14 @@ Available library functions:
 - `lib.mkClaudeCodeCloudSetup`
 - `lib.mkClaudeCodeSessionStartHook`
 - `lib.mkClaudeCodeSettingsJson`
+- `lib.mkCachixWatchExec`
+- `lib.mkCachixPostBuildHook`
 
-## Vendor guides
+## Guides
 
 - [Google Antigravity Remote Agents](docs/antigravity.md)
 - [Anthropic Claude Code Cloud](docs/claude-code-cloud.md)
+- [Cachix binary cache and remote-VM warming](docs/binary-cache.md)
 
 ## Development and checks
 

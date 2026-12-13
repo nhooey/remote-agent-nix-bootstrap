@@ -6,6 +6,33 @@ let
     "none"
   ];
 
+  validateCachixCache =
+    cache:
+    let
+      name = cache.name or "";
+      publicKey = cache.publicKey or "";
+      forbiddenKeys = builtins.filter (
+        k:
+        builtins.elem k [
+          "authToken"
+          "signingKey"
+          "secret"
+          "token"
+        ]
+      ) (builtins.attrNames cache);
+    in
+    if forbiddenKeys != [ ] then
+      throw "remote-agent-nix-bootstrap: never pass secrets (${lib.concatStringsSep ", " forbiddenKeys}) in cachixCaches"
+    else if !builtins.isString name || name == "" then
+      throw "remote-agent-nix-bootstrap: cachixCaches entry requires a non-empty string 'name'"
+    else if !builtins.isString publicKey || publicKey == "" then
+      throw "remote-agent-nix-bootstrap: cachixCaches entry '${name}' requires a non-empty string 'publicKey'"
+    else
+      {
+        substituter = "https://${name}.cachix.org";
+        inherit publicKey;
+      };
+
   renderNixCustomConf =
     {
       experimentalFeatures,
@@ -13,13 +40,21 @@ let
       cores,
       extraSubstituters,
       extraTrustedPublicKeys,
+      postBuildHook ? null,
       extraConfig,
     }:
     let
-      forbidden = builtins.filter (line: lib.hasInfix "access-tokens" line) extraConfig;
+      forbiddenPatterns = [
+        "access-tokens"
+        "CACHIX_AUTH_TOKEN"
+        "CACHIX_SIGNING_KEY"
+      ];
+      forbidden = builtins.filter (
+        line: builtins.any (pattern: lib.hasInfix pattern line) forbiddenPatterns
+      ) extraConfig;
       _ =
         if forbidden != [ ] then
-          throw "remote-agent-nix-bootstrap: never bake access-tokens into generated nix.custom.conf"
+          throw "remote-agent-nix-bootstrap: never bake access-tokens or Cachix secrets into generated nix.custom.conf"
         else
           null;
       lines = [
@@ -36,6 +71,7 @@ let
       ++ lib.optional (
         extraTrustedPublicKeys != [ ]
       ) "extra-trusted-public-keys = ${lib.concatStringsSep " " extraTrustedPublicKeys}"
+      ++ lib.optional (postBuildHook != null) "post-build-hook = ${postBuildHook}"
       ++ extraConfig;
     in
     builtins.seq _ (lib.concatStringsSep "\n" lines);
@@ -52,11 +88,20 @@ let
       ],
       maxJobs ? "auto",
       cores ? 0,
+      cachixCaches ? [ ],
       extraSubstituters ? [ ],
       extraTrustedPublicKeys ? [ ],
+      postBuildHook ? null,
       extraConfig ? [ ],
     }:
     assert lib.assertOneOf "initMode" initMode validInitModes;
+    let
+      resolvedCachix = map validateCachixCache cachixCaches;
+      allExtraSubstituters = lib.unique ((map (c: c.substituter) resolvedCachix) ++ extraSubstituters);
+      allExtraTrustedPublicKeys = lib.unique (
+        (map (c: c.publicKey) resolvedCachix) ++ extraTrustedPublicKeys
+      );
+    in
     pkgs.replaceVarsWith {
       inherit name;
       src = ../templates/bootstrap.sh;
@@ -68,10 +113,11 @@ let
             experimentalFeatures
             maxJobs
             cores
-            extraSubstituters
-            extraTrustedPublicKeys
+            postBuildHook
             extraConfig
             ;
+          extraSubstituters = allExtraSubstituters;
+          extraTrustedPublicKeys = allExtraTrustedPublicKeys;
         };
       };
     };
@@ -142,6 +188,44 @@ let
         hookCommand = lib.removePrefix "\"" (lib.removeSuffix "\"" (builtins.toJSON hookCommand));
       };
     };
+
+  mkCachixWatchExec =
+    {
+      pkgs,
+      name ? "cachix-watch-exec.sh",
+      cacheName,
+      cachixBin ? "cachix",
+    }:
+    assert lib.assertMsg (
+      builtins.isString cacheName && cacheName != ""
+    ) "remote-agent-nix-bootstrap: mkCachixWatchExec requires a non-empty string 'cacheName'";
+    pkgs.replaceVarsWith {
+      inherit name;
+      src = ../templates/cachix-watch-exec.sh;
+      isExecutable = true;
+      replacements = {
+        inherit cacheName cachixBin;
+      };
+    };
+
+  mkCachixPostBuildHook =
+    {
+      pkgs,
+      name ? "cachix-post-build-hook.sh",
+      cacheName,
+      cachixBin ? "cachix",
+    }:
+    assert lib.assertMsg (
+      builtins.isString cacheName && cacheName != ""
+    ) "remote-agent-nix-bootstrap: mkCachixPostBuildHook requires a non-empty string 'cacheName'";
+    pkgs.replaceVarsWith {
+      inherit name;
+      src = ../templates/cachix-post-build-hook.sh;
+      isExecutable = true;
+      replacements = {
+        inherit cacheName cachixBin;
+      };
+    };
 in
 {
   inherit
@@ -151,5 +235,7 @@ in
     mkClaudeCodeCloudSetup
     mkClaudeCodeSessionStartHook
     mkClaudeCodeSettingsJson
+    mkCachixWatchExec
+    mkCachixPostBuildHook
     ;
 }

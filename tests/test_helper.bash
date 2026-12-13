@@ -51,13 +51,35 @@ set -eu
 printf 'systemctl %s\n' "$*" >>"$CALL_LOG"
 STUB
 
-  chmod +x "$STUB_BIN/curl" "$STUB_BIN/sudo" "$STUB_BIN/systemctl"
+  cat >"$STUB_BIN/cachix" <<'STUB'
+#!/bin/sh
+set -eu
+printf 'cachix %s\n' "$*" >>"$CALL_LOG"
+if [ "${CACHIX_STUB_FAIL:-0}" = "1" ]; then
+  exit 1
+fi
+if [ "${1:-}" = "watch-exec" ]; then
+  shift 2
+  if [ "${1:-}" = "--" ]; then
+    shift
+  fi
+  exec "$@"
+fi
+if [ "${1:-}" = "push" ]; then
+  while IFS= read -r path; do
+    printf 'cachix-push-path %s\n' "$path" >>"$CALL_LOG"
+  done
+fi
+STUB
+
+  chmod +x "$STUB_BIN/curl" "$STUB_BIN/sudo" "$STUB_BIN/systemctl" "$STUB_BIN/cachix"
 
   export TEST_TMP STUB_BIN CALL_LOG NIX_PROFILE_BIN LOCAL_BIN_DIR NIX_CONF_DIR PID1_COMM_FILE
   export NIX_BIN="$NIX_PROFILE_BIN/nix"
   export CURL_BIN="$STUB_BIN/curl"
   export SUDO_BIN="$STUB_BIN/sudo"
   export SYSTEMCTL_BIN="$STUB_BIN/systemctl"
+  export CACHIX_BIN="$STUB_BIN/cachix"
 }
 
 teardown_sandbox() {
