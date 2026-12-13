@@ -1,0 +1,90 @@
+#!/usr/bin/env bats
+
+load test_helper
+
+setup() {
+  setup_sandbox
+}
+
+teardown() {
+  teardown_sandbox
+}
+
+@test "fresh systemd VM installs Determinate Nix with systemd, symlinks nix*, writes nix.custom.conf, restarts daemon" {
+  printf 'systemd\n' >"$PID1_COMM_FILE"
+
+  run sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+
+  grep -q '^curl .*https://install.determinate.systems/nix' "$CALL_LOG"
+  grep -q '^installer install linux --no-confirm$' "$CALL_LOG"
+  grep -q '^systemctl restart nix-daemon$' "$CALL_LOG"
+
+  [ -L "$LOCAL_BIN_DIR/nix" ]
+  [ -L "$LOCAL_BIN_DIR/nix-build" ]
+  [ -f "$NIX_CONF_DIR/nix.custom.conf" ]
+  grep -q '^experimental-features = nix-command flakes$' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q '^max-jobs = auto$' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q '^cores = 0$' "$NIX_CONF_DIR/nix.custom.conf"
+}
+
+@test "fresh non-systemd VM installs Determinate Nix with --init none and skips systemctl" {
+  printf 'sh\n' >"$PID1_COMM_FILE"
+
+  run sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+
+  grep -q '^installer install linux --init none --no-confirm$' "$CALL_LOG"
+  ! grep -q '^systemctl ' "$CALL_LOG"
+  [ -L "$LOCAL_BIN_DIR/nix" ]
+  [ -f "$NIX_CONF_DIR/nix.custom.conf" ]
+}
+
+@test "cached snapshot VM skips download and installer while reconciling symlinks and nix.custom.conf" {
+  printf 'sh\n' >"$PID1_COMM_FILE"
+  mkdir -p "$NIX_PROFILE_BIN"
+  printf '#!/bin/sh\necho cached-nix\n' >"$NIX_PROFILE_BIN/nix"
+  chmod +x "$NIX_PROFILE_BIN/nix"
+
+  run sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+
+  ! grep -q '^curl ' "$CALL_LOG"
+  ! grep -q '^installer ' "$CALL_LOG"
+  [ -L "$LOCAL_BIN_DIR/nix" ]
+  [ -f "$NIX_CONF_DIR/nix.custom.conf" ]
+}
+
+@test "re-running bootstrap is idempotent and skips second download" {
+  printf 'systemd\n' >"$PID1_COMM_FILE"
+
+  run sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+
+  : >"$CALL_LOG"
+  run sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+
+  ! grep -q '^curl ' "$CALL_LOG"
+  ! grep -q '^installer ' "$CALL_LOG"
+  [ -L "$LOCAL_BIN_DIR/nix" ]
+  [ -f "$NIX_CONF_DIR/nix.custom.conf" ]
+}
+
+@test "custom substituters and keys render into nix.custom.conf" {
+  printf 'sh\n' >"$PID1_COMM_FILE"
+
+  run sh "$BOOTSTRAP_CUSTOM"
+  [ "$status" -eq 0 ]
+
+  grep -q '^extra-substituters = https://cache.example.org$' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q '^extra-trusted-public-keys = cache.example.org-1:AAAA=$' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q '^max-jobs = 2$' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q '^cores = 2$' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q '^fallback = true$' "$NIX_CONF_DIR/nix.custom.conf"
+}
+
+@test "generated bootstrap script stays compact (<= 70 lines)" {
+  line_count="$(wc -l <"$BOOTSTRAP_GENERIC" | tr -d ' ')"
+  [ "$line_count" -le 70 ]
+}
