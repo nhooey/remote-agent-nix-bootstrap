@@ -1,0 +1,107 @@
+# Cachix binary cache and remote-VM warming
+
+Ephemeral remote AI coding agent VMs start fresh on every session with limited CPU and RAM.
+Pairing `remote-agent-nix-bootstrap` with a public [Cachix](https://www.cachix.org/) binary cache lets fresh VMs substitute prebuilt `x86_64-linux` derivations over HTTPS with zero read authentication, and optionally warm the cache directly from remote VMs when write credentials are available.
+
+## 1. Configure public Cachix caches in `nix.custom.conf`
+
+Pass `cachixCaches` to `lib.mkRemoteNixBootstrap`, `lib.mkAntigravitySetup`, or `lib.mkClaudeCodeCloudSetup`:
+
+```nix
+remote-agent-nix-bootstrap.lib.mkAntigravitySetup {
+  inherit pkgs;
+  cachixCaches = [
+    {
+      name = "my-cache";
+      publicKey = "my-cache.cachix.org-1:...";
+    }
+  ];
+}
+```
+
+This renders `extra-substituters = https://my-cache.cachix.org` and `extra-trusted-public-keys = my-cache.cachix.org-1:...` into `/etc/nix/nix.custom.conf` without embedding any credentials.
+Public Cachix caches require no authentication on read, so any fresh VM can substitute prebuilt store paths immediately.
+
+## 2. Optional remote-VM cache warming
+
+Two generated helpers warm your Cachix cache directly from remote VMs whenever `CACHIX_AUTH_TOKEN` is present in the environment and `cachix` is on `PATH`, while degrading cleanly to read-only mode when either is absent.
+
+### Option A: `cachix watch-exec` wrapper (`lib.mkCachixWatchExec`)
+
+Generate a standalone POSIX `sh` wrapper:
+
+```nix
+remote-agent-nix-bootstrap.lib.mkCachixWatchExec {
+  inherit pkgs;
+  cacheName = "my-cache";
+}
+```
+
+Use it to wrap build or check commands:
+
+```bash
+./cachix-watch-exec.sh nix flake check
+```
+
+- When `CACHIX_AUTH_TOKEN` is non-empty and `cachix` is available, the wrapper executes `cachix watch-exec my-cache -- nix flake check`.
+- When `CACHIX_AUTH_TOKEN` is unset or empty (or `cachix` is not installed), it runs `nix flake check` directly with zero errors.
+
+### Option B: Nix `post-build-hook` (`lib.mkCachixPostBuildHook`)
+
+Generate the hook script and reference its installed path via `postBuildHook`:
+
+```nix
+let
+  postBuildHook = remote-agent-nix-bootstrap.lib.mkCachixPostBuildHook {
+    inherit pkgs;
+    cacheName = "my-cache";
+  };
+  setup = remote-agent-nix-bootstrap.lib.mkAntigravitySetup {
+    inherit pkgs;
+    cachixCaches = [
+      {
+        name = "my-cache";
+        publicKey = "my-cache.cachix.org-1:...";
+      }
+    ];
+    postBuildHook = "/etc/nix/cachix-post-build-hook.sh";
+  };
+in
+{ inherit postBuildHook setup; }
+```
+
+When Nix builds new derivations, the hook pushes `$OUT_PATHS` to Cachix if `CACHIX_AUTH_TOKEN` is set and `cachix` is available.
+If `CACHIX_AUTH_TOKEN` is unset, `cachix` is missing, or a push fails transiently, the hook exits `0` so builds continue in read-only mode.
+
+## 3. Supplying `CACHIX_AUTH_TOKEN` without baking secrets
+
+Never embed `CACHIX_AUTH_TOKEN` or `CACHIX_SIGNING_KEY` in generated scripts or `nix.custom.conf` (`lib.mkRemoteNixBootstrap` rejects them at evaluation time).
+
+### Antigravity Network secrets (recommended)
+
+1. Generate a per-cache scoped Cachix write auth token.
+2. Open **Settings -> Environment -> Network secrets** in Antigravity.
+3. Add a Network secret scoped to host `app.cachix.org` with header `Authorization: Bearer <token>`.
+4. Because the Antigravity egress proxy injects the real `Authorization` header only on outbound `https://app.cachix.org` requests, the secret never enters VM environment variables or disk.
+   If the `cachix` CLI or wrapper checks that `CACHIX_AUTH_TOKEN` is non-empty before making API requests, set a non-secret placeholder environment variable such as `CACHIX_AUTH_TOKEN=proxy-injected`.
+
+### Claude Code Cloud
+
+Add `my-cache.cachix.org` (and `app.cachix.org` if warming from the VM) to **Limited -> Allowed domains**.
+Provide `CACHIX_AUTH_TOKEN` as an environment secret only when you want the VM to push newly built paths; leave it unset for read-only substitution.
+
+### SecretSpec (local or self-hosted environments)
+
+For local workstations or self-hosted runners managed with [SecretSpec](https://secretspec.dev/), declare `CACHIX_AUTH_TOKEN` as an optional secret in `secretspec.toml`:
+
+```toml
+[project]
+name = "my-project"
+revision = "1.0"
+
+[profiles.default.CACHIX_AUTH_TOKEN]
+description = "Scoped Cachix write token for optional binary cache warming"
+required = false
+```
+
+Run builds under `secretspec run -- ./cachix-watch-exec.sh nix flake check` when pushing, or run directly without the secret for read-only substitution.

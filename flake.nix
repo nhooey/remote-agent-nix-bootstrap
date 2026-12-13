@@ -64,6 +64,31 @@
           claudeSettingsJson = bootstrapLib.mkClaudeCodeSettingsJson {
             inherit pkgs;
           };
+          bootstrapCachix = bootstrapLib.mkAntigravitySetup {
+            inherit pkgs;
+            name = "remote-nix-bootstrap-cachix.sh";
+            cachixCaches = [
+              {
+                name = "example";
+                publicKey = "example.cachix.org-1:AAAA=";
+              }
+              {
+                name = "extra";
+                publicKey = "extra.cachix.org-1:BBBB=";
+              }
+            ];
+            extraSubstituters = [ "https://cache.example.org" ];
+            extraTrustedPublicKeys = [ "cache.example.org-1:CCCC=" ];
+            postBuildHook = "/etc/nix/cachix-post-build-hook.sh";
+          };
+          cachixWatchExec = bootstrapLib.mkCachixWatchExec {
+            inherit pkgs;
+            cacheName = "example";
+          };
+          cachixPostBuildHook = bootstrapLib.mkCachixPostBuildHook {
+            inherit pkgs;
+            cacheName = "example";
+          };
         in
         {
           packages = {
@@ -84,7 +109,15 @@
             } "python3 ${./scripts/check-no-inline-nix-files.py} ${./.} && touch $out";
 
             shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-              shellcheck -s sh ${bootstrapGeneric} ${bootstrapCustom} ${bootstrapAntigravity} ${bootstrapClaudeCode} ${claudeSessionStart}
+              shellcheck -s sh \
+                ${bootstrapGeneric} \
+                ${bootstrapCustom} \
+                ${bootstrapCachix} \
+                ${bootstrapAntigravity} \
+                ${bootstrapClaudeCode} \
+                ${claudeSessionStart} \
+                ${cachixWatchExec} \
+                ${cachixPostBuildHook}
               touch "$out"
             '';
 
@@ -105,11 +138,14 @@
                   ];
                   BOOTSTRAP_GENERIC = bootstrapGeneric;
                   BOOTSTRAP_CUSTOM = bootstrapCustom;
+                  BOOTSTRAP_CACHIX = bootstrapCachix;
                   BOOTSTRAP_ANTIGRAVITY = bootstrapAntigravity;
                   ANTIGRAVITY_ENV_JSON = antigravityEnvJson;
                   BOOTSTRAP_CLAUDE_CODE = bootstrapClaudeCode;
                   CLAUDE_SESSION_START = claudeSessionStart;
                   CLAUDE_SETTINGS_JSON = claudeSettingsJson;
+                  CACHIX_WATCH_EXEC = cachixWatchExec;
+                  CACHIX_POST_BUILD_HOOK = cachixPostBuildHook;
                 }
                 ''
                   bash ${./scripts/run-tests.sh} ${./tests}
