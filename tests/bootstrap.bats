@@ -84,7 +84,7 @@ teardown() {
   grep -q '^fallback = true$' "$NIX_CONF_DIR/nix.custom.conf"
 }
 
-@test "generated bootstrap script stays compact (<= 70 lines)" {
+@test "generated bootstrap script stays compact (<= 95 lines)" {
   line_count="$(wc -l <"$BOOTSTRAP_GENERIC" | tr -d ' ')"
-  [ "$line_count" -le 70 ]
+  [ "$line_count" -le 95 ]
 }

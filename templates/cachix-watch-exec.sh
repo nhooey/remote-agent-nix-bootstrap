@@ -12,7 +12,7 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
-if [ -n "${CACHIX_AUTH_TOKEN:-}" ] && command -v "$CACHIX_BIN" >/dev/null 2>&1; then
+if [ -n "$CACHE_NAME" ] && [ -n "${CACHIX_AUTH_TOKEN:-}" ] && command -v "$CACHIX_BIN" >/dev/null 2>&1; then
   exec "$CACHIX_BIN" watch-exec "$CACHE_NAME" -- "$@"
 fi
 

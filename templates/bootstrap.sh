@@ -4,6 +4,9 @@ set -eu
 
 INIT_MODE="@initMode@"
 INSTALLER_URL="@installerUrl@"
+EXTRA_SUBSTITUTERS="${NIX_EXTRA_SUBSTITUTERS:-@extraSubstituters@}"
+EXTRA_TRUSTED_PUBLIC_KEYS="${NIX_EXTRA_TRUSTED_PUBLIC_KEYS:-@extraTrustedPublicKeys@}"
+POST_BUILD_HOOK="${NIX_POST_BUILD_HOOK:-@postBuildHook@}"
 NIX_PROFILE_BIN="${NIX_PROFILE_BIN:-/nix/var/nix/profiles/default/bin}"
 NIX_BIN="${NIX_BIN:-$NIX_PROFILE_BIN/nix}"
 LOCAL_BIN_DIR="${LOCAL_BIN_DIR:-/usr/local/bin}"
@@ -57,6 +60,21 @@ conf_file="$tmp_dir/nix.custom.conf"
 cat <<'EOF' >"$conf_file"
 @nixCustomConf@
 EOF
+if [ -n "${CACHIX_CACHE_NAME:-}" ]; then
+  EXTRA_SUBSTITUTERS="${EXTRA_SUBSTITUTERS:+$EXTRA_SUBSTITUTERS }https://${CACHIX_CACHE_NAME}.cachix.org"
+fi
+if [ -n "${CACHIX_PUBLIC_KEY:-}" ]; then
+  EXTRA_TRUSTED_PUBLIC_KEYS="${EXTRA_TRUSTED_PUBLIC_KEYS:+$EXTRA_TRUSTED_PUBLIC_KEYS }${CACHIX_PUBLIC_KEY}"
+fi
+if [ -n "$EXTRA_SUBSTITUTERS" ]; then
+  printf 'extra-substituters = %s\n' "$EXTRA_SUBSTITUTERS" >>"$conf_file"
+fi
+if [ -n "$EXTRA_TRUSTED_PUBLIC_KEYS" ]; then
+  printf 'extra-trusted-public-keys = %s\n' "$EXTRA_TRUSTED_PUBLIC_KEYS" >>"$conf_file"
+fi
+if [ -n "$POST_BUILD_HOOK" ]; then
+  printf 'post-build-hook = %s\n' "$POST_BUILD_HOOK" >>"$conf_file"
+fi
 run_root mkdir -p "$NIX_CONF_DIR"
 run_root cp "$conf_file" "$NIX_CONF_DIR/nix.custom.conf"
 run_root chmod 0644 "$NIX_CONF_DIR/nix.custom.conf"

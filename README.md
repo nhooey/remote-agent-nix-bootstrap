@@ -16,17 +16,19 @@ Remote AI coding agent VMs start without Nix and introduce environment-specific 
 
 Build any generated artifact with `nix build`:
 
-| Output                                           | Description                                                        |
-| ------------------------------------------------ | ------------------------------------------------------------------ |
-| `packages.<system>.default`                      | Default vendor-agnostic POSIX `sh` bootstrap (`initMode = "auto"`) |
-| `packages.<system>.remote-nix-bootstrap`         | Alias for `default`                                                |
-| `packages.<system>.bootstrap-generic`            | Alias for `default`                                                |
-| `packages.<system>.bootstrap-antigravity`        | Antigravity Project Setup script (`initMode = "systemd"`)          |
-| `packages.<system>.antigravity-setup`            | Alias for `bootstrap-antigravity`                                  |
-| `packages.<system>.antigravity-environment-json` | Default `.agents/environment.json` template                        |
-| `packages.<system>.bootstrap-claude-code`        | Claude Code Cloud Setup script (`initMode = "none"`)               |
-| `packages.<system>.claude-code-session-start`    | `SessionStart` hook exporting Nix `PATH` to `$CLAUDE_ENV_FILE`     |
-| `packages.<system>.claude-code-settings-json`    | `.claude/settings.json` snippet wiring the `SessionStart` hook     |
+| Output                                           | Description                                                                                   |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `packages.<system>.default`                      | Default vendor-agnostic POSIX `sh` bootstrap (`initMode = "auto"`)                            |
+| `packages.<system>.remote-nix-bootstrap`         | Alias for `default`                                                                           |
+| `packages.<system>.bootstrap-generic`            | Alias for `default`                                                                           |
+| `packages.<system>.bootstrap-antigravity`        | Antigravity Project Setup script (`initMode = "systemd"`)                                     |
+| `packages.<system>.antigravity-setup`            | Alias for `bootstrap-antigravity`                                                             |
+| `packages.<system>.antigravity-environment-json` | Default `.agents/environment.json` template                                                   |
+| `packages.<system>.bootstrap-claude-code`        | Claude Code Cloud Setup script (`initMode = "none"`)                                          |
+| `packages.<system>.claude-code-session-start`    | `SessionStart` hook exporting Nix `PATH` to `$CLAUDE_ENV_FILE`                                |
+| `packages.<system>.claude-code-settings-json`    | `.claude/settings.json` snippet wiring the `SessionStart` hook                                |
+| `packages.<system>.cachix-watch-exec`            | Runtime-configurable `cachix watch-exec` wrapper reading `CACHIX_CACHE_NAME` from environment |
+| `packages.<system>.cachix-post-build-hook`       | Runtime-configurable Nix `post-build-hook` pushing newly built paths to `$CACHIX_CACHE_NAME`  |
 
 ## Library API
 
