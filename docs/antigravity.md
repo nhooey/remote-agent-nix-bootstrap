@@ -57,3 +57,10 @@ nix --version
 nix eval --expr '1 + 1'
 nix flake metadata github:NixOS/nixpkgs/nixos-unstable
 ```
+
+## 6. Headless runs (`agy -p`) and remote orchestration (`agy acp`)
+
+- **Headless prompt runs (`agy -p`):** `agy -p` runs non-interactively and auto-denies any unapproved `Ask` tool rather than hanging on a prompt.
+  Remote headless runs therefore require explicit `permissions.allow` rules in settings, `--mode auto`, or `--dangerously-skip-permissions` so tool calls do not silently fail.
+- **Agent Client Protocol (`agy acp`):** `agy acp` exposes a structured JSON-RPC protocol for external and remote orchestration.
+  Use `agy acp` when an external controller needs typed session lifecycle, tool-approval, and streaming events instead of parsing stdout from `agy -p`.
