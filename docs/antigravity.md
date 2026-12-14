@@ -29,23 +29,35 @@ remote-agent-nix-bootstrap.lib.mkAntigravityEnvironmentJson {
 }
 ```
 
-## 3. Avoid GitHub API HTTP 403 rate limits with a Network secret
+## 3. Avoid GitHub API HTTP 403 rate limits with Cloud Credentials
 
 Unauthenticated `github:` flake fetches from shared cloud egress IPs frequently fail with HTTP 403 (`API rate limit exceeded`).
 Do **not** bake a GitHub PAT into `nix.custom.conf` or plaintext VM environment variables.
 
-Instead, configure a Network secret in Antigravity:
+Instead, configure an `HTTP secret (host-scoped)` Cloud Credential via `/credentials` in `agy --remote-agent` or **Settings -> Environment** in Antigravity:
 
-1. Create a fine-grained GitHub Personal Access Token with read-only public repository access (or the minimum scopes needed for your repositories).
-2. Open **Settings -> Environment -> Network secrets** in Antigravity.
-3. Add a Network secret scoped to host `api.github.com` with header `Authorization: Bearer <token>`.
+| Field           | Value                                                                             |
+| --------------- | --------------------------------------------------------------------------------- |
+| `Type`          | `HTTP secret (host-scoped)`                                                       |
+| `Scope`         | `Global (all projects)`                                                           |
+| `Label`         | `GitHub API`                                                                      |
+| `Env var`       | `GITHUB_TOKEN`                                                                    |
+| `Allowed hosts` | `api.github.com`                                                                  |
+| `Delivery`      | `bearer`                                                                          |
+| `Secret`        | Fine-grained GitHub PAT with read-only public repository access (or needed scope) |
 
-The Antigravity egress proxy attaches the header only to outbound `https://api.github.com` requests, keeping the token out of the VM environment while allowing `nix flake metadata`, `nix develop`, and `nix flake check` to fetch `github:` inputs reliably.
+Antigravity injects a non-secret placeholder into `GITHUB_TOKEN` inside the VM, and the egress proxy swaps that placeholder for the real secret on outbound `Authorization: Bearer` requests matching `Allowed hosts`.
+
+> [!NOTE]
+> `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit` receives the authenticated 5,000 req/hr limit because it sends a `Bearer` header.
+> Determinate Nix's `github:` fetcher sends `Authorization: token <tok>`, which a `bearer`-delivery HTTP secret does not swap and therefore returns HTTP 401.
+> When fetching GitHub flakes via Nix under Antigravity Cloud Credentials, use `git+https://` flake URLs or configure a `token`-prefix delivery instead of `bearer`.
 
 ## 4. Binary cache reads and remote-VM warming with Cachix
 
 Configure public Cachix caches with `cachixCaches` in `lib.mkAntigravitySetup` so fresh VMs substitute prebuilt `x86_64-linux` store paths over HTTPS with zero read authentication.
-To warm the cache directly from remote VMs without exposing a write token in the VM environment, add a second Antigravity Network secret scoped to `app.cachix.org` (`Authorization: Bearer <token>`) and use `lib.mkCachixWatchExec` or `lib.mkCachixPostBuildHook`.
+To warm the cache directly from remote VMs without exposing a write token in the VM environment, add a second Antigravity Cloud Credential (`HTTP secret (host-scoped)`) with `Env var: CACHIX_AUTH_TOKEN`, `Allowed hosts: cachix.org, app.cachix.org`, and `Delivery: bearer`, then use `lib.mkCachixWatchExec` or `lib.mkCachixPostBuildHook`.
+Because Antigravity populates `CACHIX_AUTH_TOKEN` with a non-secret placeholder automatically and swaps it at the egress proxy, `cachix push` and `cachix watch-exec` work out of the box without setting a manual dummy environment variable.
 See [Cachix binary cache and remote-VM warming](binary-cache.md) for the full configuration and SecretSpec examples.
 
 ## 5. Verification checklist on a fresh remote VM

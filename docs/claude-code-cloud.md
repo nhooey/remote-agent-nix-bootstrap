@@ -31,7 +31,7 @@ Note that `SessionStart` hooks in `.claude/settings.json` are scoped to the repo
 Under **Limited -> Allowed domains**, add:
 
 - `install.determinate.systems`
-- Any binary cache host configured in `cachixCaches` or `extraSubstituters` (for example `cache.nixos.org` or `<cache>.cachix.org`, plus `app.cachix.org` if warming Cachix from the VM — see [Cachix binary cache and remote-VM warming](binary-cache.md))
+- Any binary cache host configured in `cachixCaches` or `extraSubstituters` (for example `cache.nixos.org` or `<cache>.cachix.org`, plus `cachix.org` and `app.cachix.org` if warming Cachix from the VM — see [Cachix binary cache and remote-VM warming](binary-cache.md))
 
 ## 4. Known limitation: unattached-repo GitHub proxy HTTP 403
 
