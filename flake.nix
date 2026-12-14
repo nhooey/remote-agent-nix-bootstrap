@@ -85,9 +85,15 @@
             inherit pkgs;
             cacheName = "example";
           };
+          cachixWatchExecGeneric = bootstrapLib.mkCachixWatchExec {
+            inherit pkgs;
+          };
           cachixPostBuildHook = bootstrapLib.mkCachixPostBuildHook {
             inherit pkgs;
             cacheName = "example";
+          };
+          cachixPostBuildHookGeneric = bootstrapLib.mkCachixPostBuildHook {
+            inherit pkgs;
           };
         in
         {
@@ -101,6 +107,8 @@
             bootstrap-claude-code = bootstrapClaudeCode;
             claude-code-session-start = claudeSessionStart;
             claude-code-settings-json = claudeSettingsJson;
+            cachix-watch-exec = cachixWatchExecGeneric;
+            cachix-post-build-hook = cachixPostBuildHookGeneric;
           };
 
           checks = {
@@ -117,7 +125,9 @@
                 ${bootstrapClaudeCode} \
                 ${claudeSessionStart} \
                 ${cachixWatchExec} \
-                ${cachixPostBuildHook}
+                ${cachixWatchExecGeneric} \
+                ${cachixPostBuildHook} \
+                ${cachixPostBuildHookGeneric}
               touch "$out"
             '';
 
@@ -145,7 +155,9 @@
                   CLAUDE_SESSION_START = claudeSessionStart;
                   CLAUDE_SETTINGS_JSON = claudeSettingsJson;
                   CACHIX_WATCH_EXEC = cachixWatchExec;
+                  CACHIX_WATCH_EXEC_GENERIC = cachixWatchExecGeneric;
                   CACHIX_POST_BUILD_HOOK = cachixPostBuildHook;
+                  CACHIX_POST_BUILD_HOOK_GENERIC = cachixPostBuildHookGeneric;
                 }
                 ''
                   bash ${./scripts/run-tests.sh} ${./tests}

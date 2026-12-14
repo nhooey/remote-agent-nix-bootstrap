@@ -22,6 +22,34 @@ remote-agent-nix-bootstrap.lib.mkAntigravitySetup {
 This renders `extra-substituters = https://my-cache.cachix.org` and `extra-trusted-public-keys = my-cache.cachix.org-1:...` into `/etc/nix/nix.custom.conf` without embedding any credentials.
 Public Cachix caches require no authentication on read, so any fresh VM can substitute prebuilt store paths immediately.
 
+### Runtime configuration via environment variables or SecretSpec
+
+Instead of hardcoding cache names or public keys in Nix code, you can build the generic scripts directly and pass binary cache configuration through environment variables or [SecretSpec](https://secretspec.dev/):
+
+```bash
+nix build github:nhooey/remote-agent-nix-bootstrap#bootstrap-antigravity -o env-setup.sh
+nix build github:nhooey/remote-agent-nix-bootstrap#cachix-watch-exec -o cachix-watch-exec.sh
+nix build github:nhooey/remote-agent-nix-bootstrap#cachix-post-build-hook -o cachix-post-build-hook.sh
+```
+
+Supported runtime environment variables for generated bootstrap scripts:
+
+| Variable                        | Purpose                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| `CACHIX_CACHE_NAME`             | Appends `https://<name>.cachix.org` to `extra-substituters` (and sets push cache) |
+| `CACHIX_PUBLIC_KEY`             | Appends the cache public signing key to `extra-trusted-public-keys`               |
+| `NIX_EXTRA_SUBSTITUTERS`        | Space-separated substituter URLs (overrides any build-time `extraSubstituters`)   |
+| `NIX_EXTRA_TRUSTED_PUBLIC_KEYS` | Space-separated public keys (overrides any build-time `extraTrustedPublicKeys`)   |
+| `NIX_POST_BUILD_HOOK`           | Path to a Nix `post-build-hook` script (overrides any build-time `postBuildHook`) |
+
+Example:
+
+```bash
+CACHIX_CACHE_NAME="my-cache" \
+  CACHIX_PUBLIC_KEY="my-cache.cachix.org-1:..." \
+  sh env-setup.sh
+```
+
 ## 2. Optional remote-VM cache warming
 
 Two generated helpers warm your Cachix cache directly from remote VMs whenever `CACHIX_AUTH_TOKEN` is present in the environment and `cachix` is on `PATH`, while degrading cleanly to read-only mode when either is absent.
@@ -92,16 +120,24 @@ Provide `CACHIX_AUTH_TOKEN` as an environment secret only when you want the VM t
 
 ### SecretSpec (local or self-hosted environments)
 
-For local workstations or self-hosted runners managed with [SecretSpec](https://secretspec.dev/), declare `CACHIX_AUTH_TOKEN` as an optional secret in `secretspec.toml`:
+For local workstations or self-hosted runners managed with [SecretSpec](https://secretspec.dev/), declare your binary cache coordinates and optional write token in `secretspec.toml`:
 
 ```toml
 [project]
 name = "my-project"
 revision = "1.0"
 
+[profiles.default.CACHIX_CACHE_NAME]
+description = "Public Cachix cache name"
+required = false
+
+[profiles.default.CACHIX_PUBLIC_KEY]
+description = "Public Cachix signing key for nix.custom.conf"
+required = false
+
 [profiles.default.CACHIX_AUTH_TOKEN]
 description = "Scoped Cachix write token for optional binary cache warming"
 required = false
 ```
 
-Run builds under `secretspec run -- ./cachix-watch-exec.sh nix flake check` when pushing, or run directly without the secret for read-only substitution.
+Run bootstrap or build commands under `secretspec run -- ./cachix-watch-exec.sh nix flake check` when pushing, or run without `CACHIX_AUTH_TOKEN` for read-only substitution.

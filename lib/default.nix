@@ -38,9 +38,6 @@ let
       experimentalFeatures,
       maxJobs,
       cores,
-      extraSubstituters,
-      extraTrustedPublicKeys,
-      postBuildHook ? null,
       extraConfig,
     }:
     let
@@ -65,13 +62,6 @@ let
       ) "experimental-features = ${lib.concatStringsSep " " experimentalFeatures}"
       ++ lib.optional (maxJobs != null) "max-jobs = ${toString maxJobs}"
       ++ lib.optional (cores != null) "cores = ${toString cores}"
-      ++ lib.optional (
-        extraSubstituters != [ ]
-      ) "extra-substituters = ${lib.concatStringsSep " " extraSubstituters}"
-      ++ lib.optional (
-        extraTrustedPublicKeys != [ ]
-      ) "extra-trusted-public-keys = ${lib.concatStringsSep " " extraTrustedPublicKeys}"
-      ++ lib.optional (postBuildHook != null) "post-build-hook = ${postBuildHook}"
       ++ extraConfig;
     in
     builtins.seq _ (lib.concatStringsSep "\n" lines);
@@ -108,16 +98,16 @@ let
       isExecutable = true;
       replacements = {
         inherit initMode installerUrl;
+        extraSubstituters = lib.concatStringsSep " " allExtraSubstituters;
+        extraTrustedPublicKeys = lib.concatStringsSep " " allExtraTrustedPublicKeys;
+        postBuildHook = if postBuildHook == null then "" else postBuildHook;
         nixCustomConf = renderNixCustomConf {
           inherit
             experimentalFeatures
             maxJobs
             cores
-            postBuildHook
             extraConfig
             ;
-          extraSubstituters = allExtraSubstituters;
-          extraTrustedPublicKeys = allExtraTrustedPublicKeys;
         };
       };
     };
@@ -193,12 +183,11 @@ let
     {
       pkgs,
       name ? "cachix-watch-exec.sh",
-      cacheName,
+      cacheName ? "",
       cachixBin ? "cachix",
     }:
-    assert lib.assertMsg (
-      builtins.isString cacheName && cacheName != ""
-    ) "remote-agent-nix-bootstrap: mkCachixWatchExec requires a non-empty string 'cacheName'";
+    assert lib.assertMsg (builtins.isString cacheName)
+      "remote-agent-nix-bootstrap: mkCachixWatchExec expects 'cacheName' to be a string";
     pkgs.replaceVarsWith {
       inherit name;
       src = ../templates/cachix-watch-exec.sh;
@@ -212,12 +201,11 @@ let
     {
       pkgs,
       name ? "cachix-post-build-hook.sh",
-      cacheName,
+      cacheName ? "",
       cachixBin ? "cachix",
     }:
-    assert lib.assertMsg (
-      builtins.isString cacheName && cacheName != ""
-    ) "remote-agent-nix-bootstrap: mkCachixPostBuildHook requires a non-empty string 'cacheName'";
+    assert lib.assertMsg (builtins.isString cacheName)
+      "remote-agent-nix-bootstrap: mkCachixPostBuildHook expects 'cacheName' to be a string";
     pkgs.replaceVarsWith {
       inherit name;
       src = ../templates/cachix-post-build-hook.sh;

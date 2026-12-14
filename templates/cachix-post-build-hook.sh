@@ -7,11 +7,7 @@ set -eu
 CACHE_NAME="${CACHIX_CACHE_NAME:-@cacheName@}"
 CACHIX_BIN="${CACHIX_BIN:-@cachixBin@}"
 
-if [ -z "${OUT_PATHS:-}" ]; then
-  exit 0
-fi
-
-if [ -z "${CACHIX_AUTH_TOKEN:-}" ]; then
+if [ -z "$CACHE_NAME" ] || [ -z "${OUT_PATHS:-}" ] || [ -z "${CACHIX_AUTH_TOKEN:-}" ]; then
   exit 0
 fi
 
