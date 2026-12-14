@@ -105,17 +105,29 @@ If `CACHIX_AUTH_TOKEN` is unset, `cachix` is missing, or a push fails transientl
 
 Never embed `CACHIX_AUTH_TOKEN` or `CACHIX_SIGNING_KEY` in generated scripts or `nix.custom.conf` (`lib.mkRemoteNixBootstrap` rejects them at evaluation time).
 
-### Antigravity Network secrets (recommended)
+### Antigravity Cloud Credentials (recommended)
 
 1. Generate a per-cache scoped Cachix write auth token.
-2. Open **Settings -> Environment -> Network secrets** in Antigravity.
-3. Add a Network secret scoped to host `app.cachix.org` with header `Authorization: Bearer <token>`.
-4. Because the Antigravity egress proxy injects the real `Authorization` header only on outbound `https://app.cachix.org` requests, the secret never enters VM environment variables or disk.
-   If the `cachix` CLI or wrapper checks that `CACHIX_AUTH_TOKEN` is non-empty before making API requests, set a non-secret placeholder environment variable such as `CACHIX_AUTH_TOKEN=proxy-injected`.
+2. Run `/credentials` in `agy --remote-agent` or open **Settings -> Environment** in Antigravity.
+3. Add an `HTTP secret (host-scoped)` credential with the following fields:
+
+| Field           | Value                           |
+| --------------- | ------------------------------- |
+| `Type`          | `HTTP secret (host-scoped)`     |
+| `Scope`         | `Global (all projects)`         |
+| `Label`         | `Cachix write token`            |
+| `Env var`       | `CACHIX_AUTH_TOKEN`             |
+| `Allowed hosts` | `cachix.org, app.cachix.org`    |
+| `Delivery`      | `bearer`                        |
+| `Secret`        | `<per-cache Cachix auth token>` |
+
+The `cachix` CLI pushes to `https://cachix.org/api/v1/cache/<name>/multipart-nar` rather than `app.cachix.org` alone, so `Allowed hosts` must include `cachix.org, app.cachix.org`.
+Antigravity injects a non-secret placeholder into `CACHIX_AUTH_TOKEN` inside the VM, and the egress proxy swaps that placeholder for the real secret on outbound `Authorization: Bearer` requests matching `Allowed hosts`.
+Because `CACHIX_AUTH_TOKEN` is populated automatically by Antigravity, `cachix push`, `cachix watch-exec`, and the generated wrappers work out of the box with no manual dummy environment variable needed.
 
 ### Claude Code Cloud
 
-Add `my-cache.cachix.org` (and `app.cachix.org` if warming from the VM) to **Limited -> Allowed domains**.
+Add `my-cache.cachix.org` (and `cachix.org` and `app.cachix.org` if warming from the VM) to **Limited -> Allowed domains**.
 Provide `CACHIX_AUTH_TOKEN` as an environment secret only when you want the VM to push newly built paths; leave it unset for read-only substitution.
 
 ### SecretSpec (local or self-hosted environments)
