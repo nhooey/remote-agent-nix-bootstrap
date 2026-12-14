@@ -84,6 +84,18 @@ teardown() {
   grep -q '^fallback = true$' "$NIX_CONF_DIR/nix.custom.conf"
 }
 
+@test "runtime NIX_GITHUB_TOKEN writes access-tokens to nix.custom.conf when set and omits it when unset" {
+  printf 'sh\n' >"$PID1_COMM_FILE"
+
+  NIX_GITHUB_TOKEN="placeholder-token" run sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+  grep -q '^access-tokens = github.com=placeholder-token$' "$NIX_CONF_DIR/nix.custom.conf"
+
+  run env -u NIX_GITHUB_TOKEN sh "$BOOTSTRAP_GENERIC"
+  [ "$status" -eq 0 ]
+  ! grep -q '^access-tokens =' "$NIX_CONF_DIR/nix.custom.conf"
+}
+
 @test "generated bootstrap script stays compact (<= 95 lines)" {
   line_count="$(wc -l <"$BOOTSTRAP_GENERIC" | tr -d ' ')"
   [ "$line_count" -le 95 ]

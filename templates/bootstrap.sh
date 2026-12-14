@@ -75,6 +75,9 @@ fi
 if [ -n "$POST_BUILD_HOOK" ]; then
   printf 'post-build-hook = %s\n' "$POST_BUILD_HOOK" >>"$conf_file"
 fi
+if [ -n "${NIX_GITHUB_TOKEN:-}" ]; then
+  printf 'access-tokens = github.com=%s\n' "$NIX_GITHUB_TOKEN" >>"$conf_file"
+fi
 run_root mkdir -p "$NIX_CONF_DIR"
 run_root cp "$conf_file" "$NIX_CONF_DIR/nix.custom.conf"
 run_root chmod 0644 "$NIX_CONF_DIR/nix.custom.conf"

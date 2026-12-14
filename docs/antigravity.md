@@ -40,18 +40,21 @@ Instead, configure an `HTTP secret (host-scoped)` Cloud Credential via `/credent
 | --------------- | --------------------------------------------------------------------------------- |
 | `Type`          | `HTTP secret (host-scoped)`                                                       |
 | `Scope`         | `Global (all projects)`                                                           |
-| `Label`         | `GitHub API`                                                                      |
-| `Env var`       | `GITHUB_TOKEN`                                                                    |
+| `Label`         | `Nix GitHub API`                                                                  |
+| `Env var`       | `NIX_GITHUB_TOKEN`                                                                |
 | `Allowed hosts` | `api.github.com`                                                                  |
-| `Delivery`      | `bearer`                                                                          |
+| `Delivery`      | `header`                                                                          |
+| `Header name`   | `Authorization`                                                                   |
+| `Header prefix` | `token`                                                                           |
 | `Secret`        | Fine-grained GitHub PAT with read-only public repository access (or needed scope) |
 
-Antigravity injects a non-secret placeholder into `GITHUB_TOKEN` inside the VM, and the egress proxy swaps that placeholder for the real secret on outbound `Authorization: Bearer` requests matching `Allowed hosts`.
+Antigravity injects a non-secret placeholder into `NIX_GITHUB_TOKEN` inside the VM, and the egress proxy swaps that placeholder for the real secret on outbound `Authorization: token` requests matching `Allowed hosts`.
+At runtime, `bootstrap-antigravity` automatically wires `access-tokens = github.com=$NIX_GITHUB_TOKEN` into `/etc/nix/nix.custom.conf` using only the non-secret proxy placeholder.
+That allows `nix flake metadata github:...`, `nix flake update`, and `nix run github:...` to authenticate at 5,000 req/hr with zero real PAT in the VM.
 
 > [!NOTE]
-> `curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/rate_limit` receives the authenticated 5,000 req/hr limit because it sends a `Bearer` header.
-> Determinate Nix's `github:` fetcher sends `Authorization: token <tok>`, which a `bearer`-delivery HTTP secret does not swap and therefore returns HTTP 401.
-> When fetching GitHub flakes via Nix under Antigravity Cloud Credentials, use `git+https://` flake URLs or configure a `token`-prefix delivery instead of `bearer`.
+> Determinate Nix's `github:` fetcher sends `Authorization: token <tok>`, which a `Delivery: bearer` HTTP secret does not swap and therefore returns HTTP 401.
+> Keep `NIX_GITHUB_TOKEN` on `Delivery: header` with `Header name: Authorization` and `Header prefix: token` for Nix, and configure a separate `GITHUB_TOKEN` credential with `Delivery: bearer` if CLI tools in the VM need `Authorization: Bearer`.
 
 ## 4. Binary cache reads and remote-VM warming with Cachix
 
