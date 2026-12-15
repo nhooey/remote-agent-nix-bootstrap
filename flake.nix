@@ -180,7 +180,10 @@
             programs = {
               nixfmt.enable = true;
               prettier.enable = true;
-              shellcheck.enable = true;
+              shellcheck = {
+                enable = true;
+                excludes = [ ".envrc" ];
+              };
               shfmt = {
                 enable = true;
                 indent_size = 2;
