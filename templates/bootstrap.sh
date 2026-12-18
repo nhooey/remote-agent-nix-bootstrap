@@ -24,6 +24,13 @@ run_root() {
   fi
 }
 
+write_atomic() {
+  tmp="$(run_root mktemp "$NIX_CONF_DIR/.$(basename "$2").XXXXXX")"
+  run_root cp "$1" "$tmp"
+  run_root chmod "$3" "$tmp"
+  run_root mv -f "$tmp" "$2"
+}
+
 resolve_init_mode() {
   if [ "$INIT_MODE" != "auto" ]; then
     printf '%s\n' "$INIT_MODE"
@@ -75,12 +82,16 @@ fi
 if [ -n "$POST_BUILD_HOOK" ]; then
   printf 'post-build-hook = %s\n' "$POST_BUILD_HOOK" >>"$conf_file"
 fi
-if [ -n "${NIX_GITHUB_TOKEN:-}" ]; then
-  printf 'access-tokens = github.com=%s\n' "$NIX_GITHUB_TOKEN" >>"$conf_file"
-fi
 run_root mkdir -p "$NIX_CONF_DIR"
-run_root cp "$conf_file" "$NIX_CONF_DIR/nix.custom.conf"
-run_root chmod 0644 "$NIX_CONF_DIR/nix.custom.conf"
+if [ -n "${NIX_GITHUB_TOKEN:-}" ]; then
+  tokens_file="$tmp_dir/nix.tokens.conf"
+  printf 'access-tokens = github.com=%s\n' "$NIX_GITHUB_TOKEN" >"$tokens_file"
+  write_atomic "$tokens_file" "$NIX_CONF_DIR/nix.tokens.conf" 0600
+  printf '!include nix.tokens.conf\n' >>"$conf_file"
+else
+  run_root rm -f "$NIX_CONF_DIR/nix.tokens.conf"
+fi
+write_atomic "$conf_file" "$NIX_CONF_DIR/nix.custom.conf" 0644
 
 if [ "$resolved_init" = "systemd" ] && command -v "$SYSTEMCTL_BIN" >/dev/null 2>&1; then
   run_root "$SYSTEMCTL_BIN" restart nix-daemon

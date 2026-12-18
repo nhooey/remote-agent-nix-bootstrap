@@ -8,7 +8,7 @@ Remote AI coding agent VMs start without Nix and introduce environment-specific 
 
 - **Idempotent Determinate Nix installation**: skips download when `/nix/var/nix/profiles/default/bin/nix` is already executable (such as in a restored filesystem snapshot), otherwise installs Determinate Nix with `install linux --no-confirm` under `systemd` or `install linux --init none --no-confirm` without `systemd`.
 - **Non-login `PATH` fix**: symlinks `/nix/var/nix/profiles/default/bin/nix*` into `/usr/local/bin/` so subsequent non-login tool subshells that inherit `__ETC_PROFILE_NIX_SOURCED=1` while resetting `PATH` still resolve `nix`.
-- **Declarative `/etc/nix/nix.custom.conf`**: renders `experimental-features`, `max-jobs`, `cores`, `cachixCaches`, `extra-substituters`, `extra-trusted-public-keys`, optional `post-build-hook`, runtime `NIX_GITHUB_TOKEN` proxy-placeholder `access-tokens`, and extra lines without embedding secrets.
+- **Declarative `/etc/nix/nix.custom.conf`**: atomically renders `experimental-features`, `max-jobs`, optional `cores`, `cachixCaches`, `extra-substituters`, `extra-trusted-public-keys`, optional `post-build-hook`, and extra lines without embedding secrets; isolates runtime `NIX_GITHUB_TOKEN` into an owner-only (`0600`) `/etc/nix/nix.tokens.conf` included via `!include nix.tokens.conf`.
 - **Optional Cachix cache warming**: generates `cachix watch-exec` and Nix `post-build-hook` helpers that push newly built derivations when `CACHIX_AUTH_TOKEN` is set and degrade cleanly to read-only mode when absent.
 - **Zero external coupling**: the generated bootstrap script requires only POSIX `sh`, `curl`, and `root` or passwordless `sudo`.
 
@@ -84,7 +84,8 @@ nix fmt
 nix flake check
 ```
 
-`nix flake check` validates formatting (`treefmt`: `nixfmt`, `prettier`, `shellcheck`, `shfmt`), zero inline Nix files (`no-inline-nix-files`), POSIX `shellcheck -s sh` on generated scripts, `jq` validation on generated JSON adapters, and the stubbed `bats` test suite.
+`nix flake check` validates formatting (`treefmt`: `nixfmt`, `nixf-diagnose`, `prettier`, `shellcheck`, `shfmt`), zero inline Nix files (`ast-grep`), POSIX `shellcheck -s sh` on generated scripts, `jq` validation on generated JSON adapters, and the stubbed `bats` test suite.
+Enter `nix develop .#analysis` (and run `menu`) for the opt-in structural analysis toolchain.
 
 ## License
 
