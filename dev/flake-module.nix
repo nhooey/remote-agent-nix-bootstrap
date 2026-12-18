@@ -5,18 +5,27 @@
 }:
 {
   imports = [
+    inputs.devshell.flakeModule
     inputs.treefmt-nix.flakeModule
+    inputs.nix-dev-modules.flakeModules.default
   ];
 
   perSystem =
     {
       pkgs,
-      self',
+      system,
       ...
     }:
     let
       bootstrapLib = self.lib;
-      bootstrapGeneric = self'.packages.bootstrap-generic;
+      bootstrapGeneric = self.packages.${system}.bootstrap-generic;
+      bootstrapAntigravity = self.packages.${system}.bootstrap-antigravity;
+      antigravityEnvJson = self.packages.${system}.antigravity-environment-json;
+      bootstrapClaudeCode = self.packages.${system}.bootstrap-claude-code;
+      claudeSessionStart = self.packages.${system}.claude-code-session-start;
+      claudeSettingsJson = self.packages.${system}.claude-code-settings-json;
+      cachixWatchExecGeneric = self.packages.${system}.cachix-watch-exec;
+      cachixPostBuildHookGeneric = self.packages.${system}.cachix-post-build-hook;
       bootstrapCustom = bootstrapLib.mkRemoteNixBootstrap {
         inherit pkgs;
         name = "remote-nix-bootstrap-custom.sh";
@@ -26,11 +35,6 @@
         cores = 2;
         extraConfig = [ "fallback = true" ];
       };
-      bootstrapAntigravity = self'.packages.bootstrap-antigravity;
-      antigravityEnvJson = self'.packages.antigravity-environment-json;
-      bootstrapClaudeCode = self'.packages.bootstrap-claude-code;
-      claudeSessionStart = self'.packages.claude-code-session-start;
-      claudeSettingsJson = self'.packages.claude-code-settings-json;
       bootstrapCachix = bootstrapLib.mkAntigravitySetup {
         inherit pkgs;
         name = "remote-nix-bootstrap-cachix.sh";
@@ -52,19 +56,30 @@
         inherit pkgs;
         cacheName = "example";
       };
-      cachixWatchExecGeneric = self'.packages.cachix-watch-exec;
       cachixPostBuildHook = bootstrapLib.mkCachixPostBuildHook {
         inherit pkgs;
         cacheName = "example";
       };
-      cachixPostBuildHookGeneric = self'.packages.cachix-post-build-hook;
     in
     {
-      checks = {
-        no-inline-nix-files = pkgs.runCommand "check-no-inline-nix-files" {
-          nativeBuildInputs = [ pkgs.python3 ];
-        } "python3 ${../scripts/check-no-inline-nix-files.py} ${self} && touch $out";
+      nixDevModules = {
+        analysisShell = {
+          enable = true;
+          name = "remote-agent-nix-bootstrap-analysis";
+          languages = [ ];
+        };
 
+        treefmtPresets = {
+          enable = true;
+        };
+
+        astGrepChecks = {
+          enable = true;
+          src = ../.;
+        };
+      };
+
+      checks = {
         shellcheck = pkgs.runCommand "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
           shellcheck -s sh \
             ${bootstrapGeneric} \
@@ -114,33 +129,29 @@
             '';
       };
 
-      devShells.default = pkgs.mkShell {
+      devshells.default = {
+        name = "remote-agent-nix-bootstrap-dev";
+        motd = "Entered remote-agent-nix-bootstrap-dev (run 'menu' for commands).";
+        commands = [
+          # dev
+          {
+            category = "dev";
+            name = "check";
+            help = "Run all flake checks";
+            command = "nix flake check";
+          }
+          {
+            category = "dev";
+            name = "fmt";
+            help = "Format the repository";
+            command = "nix fmt";
+          }
+        ];
         packages = [
           pkgs.bats
           pkgs.jq
-          pkgs.python3
           pkgs.shellcheck
           pkgs.shfmt
-        ];
-      };
-
-      treefmt = {
-        projectRootFile = "flake.nix";
-        programs = {
-          nixfmt.enable = true;
-          prettier.enable = true;
-          shellcheck = {
-            enable = true;
-            excludes = [ ".envrc" ];
-          };
-          shfmt = {
-            enable = true;
-            indent_size = 2;
-          };
-        };
-        settings.global.excludes = [
-          ".agents/**"
-          ".claude/**"
         ];
       };
     };

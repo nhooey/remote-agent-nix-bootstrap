@@ -77,7 +77,7 @@ let
         "flakes"
       ],
       maxJobs ? "auto",
-      cores ? 0,
+      cores ? null,
       cachixCaches ? [ ],
       extraSubstituters ? [ ],
       extraTrustedPublicKeys ? [ ],

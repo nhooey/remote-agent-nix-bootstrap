@@ -25,7 +25,9 @@ teardown() {
   [ -f "$NIX_CONF_DIR/nix.custom.conf" ]
   grep -q '^experimental-features = nix-command flakes$' "$NIX_CONF_DIR/nix.custom.conf"
   grep -q '^max-jobs = auto$' "$NIX_CONF_DIR/nix.custom.conf"
-  grep -q '^cores = 0$' "$NIX_CONF_DIR/nix.custom.conf"
+  ! grep -q '^cores =' "$NIX_CONF_DIR/nix.custom.conf"
+  mode="$(stat -c '%a' "$NIX_CONF_DIR/nix.custom.conf" 2>/dev/null || stat -f '%Lp' "$NIX_CONF_DIR/nix.custom.conf")"
+  [ "$mode" = "644" ]
 }
 
 @test "fresh non-systemd VM installs Determinate Nix with --init none and skips systemctl" {
@@ -84,19 +86,35 @@ teardown() {
   grep -q '^fallback = true$' "$NIX_CONF_DIR/nix.custom.conf"
 }
 
-@test "runtime NIX_GITHUB_TOKEN writes access-tokens to nix.custom.conf when set and omits it when unset" {
+@test "runtime NIX_GITHUB_TOKEN isolates access-tokens into mode 0600 nix.tokens.conf via !include and removes it when unset" {
   printf 'sh\n' >"$PID1_COMM_FILE"
 
   NIX_GITHUB_TOKEN="placeholder-token" run sh "$BOOTSTRAP_GENERIC"
   [ "$status" -eq 0 ]
-  grep -q '^access-tokens = github.com=placeholder-token$' "$NIX_CONF_DIR/nix.custom.conf"
+  [ -f "$NIX_CONF_DIR/nix.tokens.conf" ]
+  grep -q '^access-tokens = github.com=placeholder-token$' "$NIX_CONF_DIR/nix.tokens.conf"
+  tokens_mode="$(stat -c '%a' "$NIX_CONF_DIR/nix.tokens.conf" 2>/dev/null || stat -f '%Lp' "$NIX_CONF_DIR/nix.tokens.conf")"
+  [ "$tokens_mode" = "600" ]
+  conf_mode="$(stat -c '%a' "$NIX_CONF_DIR/nix.custom.conf" 2>/dev/null || stat -f '%Lp' "$NIX_CONF_DIR/nix.custom.conf")"
+  [ "$conf_mode" = "644" ]
+  grep -q '^!include nix\.tokens\.conf$' "$NIX_CONF_DIR/nix.custom.conf"
+  ! grep -q 'access-tokens' "$NIX_CONF_DIR/nix.custom.conf"
+  ! grep -q 'placeholder-token' "$NIX_CONF_DIR/nix.custom.conf"
+  grep -q 'mktemp .*\.nix\.tokens\.conf\.' "$CALL_LOG"
+  grep -q 'mv -f .*nix\.tokens\.conf$' "$CALL_LOG"
+  grep -q 'mktemp .*\.nix\.custom\.conf\.' "$CALL_LOG"
+  grep -q 'mv -f .*nix\.custom\.conf$' "$CALL_LOG"
+  [ -z "$(ls -A "$NIX_CONF_DIR" | grep '^\.nix\.' || true)" ]
 
   run env -u NIX_GITHUB_TOKEN sh "$BOOTSTRAP_GENERIC"
   [ "$status" -eq 0 ]
-  ! grep -q '^access-tokens =' "$NIX_CONF_DIR/nix.custom.conf"
+  [ ! -e "$NIX_CONF_DIR/nix.tokens.conf" ]
+  ! grep -q '!include nix\.tokens\.conf' "$NIX_CONF_DIR/nix.custom.conf"
+  ! grep -q 'access-tokens' "$NIX_CONF_DIR/nix.custom.conf"
+  [ -z "$(ls -A "$NIX_CONF_DIR" | grep '^\.nix\.' || true)" ]
 }
 
-@test "generated bootstrap script stays compact (<= 95 lines)" {
+@test "generated bootstrap script stays compact (<= 110 lines)" {
   line_count="$(wc -l <"$BOOTSTRAP_GENERIC" | tr -d ' ')"
-  [ "$line_count" -le 95 ]
+  [ "$line_count" -le 110 ]
 }

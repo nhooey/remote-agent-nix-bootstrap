@@ -49,7 +49,7 @@ Instead, configure an `HTTP secret (host-scoped)` Cloud Credential via `/credent
 | `Secret`        | Fine-grained GitHub PAT with read-only public repository access (or needed scope) |
 
 Antigravity injects a non-secret placeholder into `NIX_GITHUB_TOKEN` inside the VM, and the egress proxy swaps that placeholder for the real secret on outbound `Authorization: token` requests matching `Allowed hosts`.
-At runtime, `bootstrap-antigravity` automatically wires `access-tokens = github.com=$NIX_GITHUB_TOKEN` into `/etc/nix/nix.custom.conf` using only the non-secret proxy placeholder.
+At runtime, `bootstrap-antigravity` automatically writes `access-tokens = github.com=$NIX_GITHUB_TOKEN` into an owner-only (`0600`) `/etc/nix/nix.tokens.conf` included from `/etc/nix/nix.custom.conf` via `!include nix.tokens.conf`, using only the non-secret proxy placeholder.
 That allows `nix flake metadata github:...`, `nix flake update`, and `nix run github:...` to authenticate at 5,000 req/hr with zero real PAT in the VM.
 
 > [!NOTE]
