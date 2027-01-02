@@ -1,11 +1,11 @@
 {
   "hooks": {
-    "SessionStart": [
+    "@sessionStartEvent@": [
       {
-        "matcher": "startup",
+        "matcher": "@sessionStartMatcher@",
         "hooks": [
           {
-            "type": "command",
+            "type": "@handlerType@",
             "command": "@hookCommand@"
           }
         ]

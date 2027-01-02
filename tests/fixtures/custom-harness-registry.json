@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "harnesses": {
+    "antigravity-cli": {
+      "meta": {
+        "harness": "antigravity-cli",
+        "display_name": "Antigravity CLI Fixture",
+        "vendor": "Google",
+        "binary": "agy"
+      },
+      "discovery": {
+        "artifacts": {
+          "artifact.hooks": {
+            "locations": [
+              {
+                "scope": "scope.project",
+                "path": "$PROJECT_ROOT/.custom-agents/hooks.json"
+              }
+            ]
+          },
+          "artifact.settings": {
+            "locations": [
+              {
+                "scope": "scope.project",
+                "path": "$PROJECT_ROOT/.custom-gemini/config.json"
+              }
+            ]
+          }
+        }
+      },
+      "lifecycle": {
+        "execution_model": {
+          "handler_types": ["command"],
+          "config_shapes": ["flat", "grouped"],
+          "hook_env_vars": {
+            "PLUGIN_ROOT": "Fixture plugin root."
+          }
+        },
+        "events": {
+          "session.start": {
+            "native_name": "FixtureAntigravityStart"
+          }
+        }
+      }
+    },
+    "claude-code": {
+      "meta": {
+        "harness": "claude-code",
+        "display_name": "Claude Code Fixture",
+        "vendor": "Anthropic",
+        "binary": "claude"
+      },
+      "discovery": {
+        "artifacts": {
+          "artifact.hooks": {
+            "locations": [
+              {
+                "scope": "scope.project",
+                "path": "$CWD/.custom-claude/settings.json"
+              }
+            ]
+          },
+          "artifact.settings": {
+            "locations": [
+              {
+                "scope": "scope.project",
+                "path": "$CWD/.custom-claude/settings.json"
+              }
+            ]
+          }
+        }
+      },
+      "lifecycle": {
+        "execution_model": {
+          "handler_types": ["command"],
+          "config_shapes": ["grouped"],
+          "hook_env_vars": {
+            "CLAUDE_PROJECT_DIR": "Fixture project directory.",
+            "CLAUDE_CODE_REMOTE": "Fixture remote flag.",
+            "CLAUDE_ENV_FILE": "Fixture env file."
+          }
+        },
+        "events": {
+          "session.start": {
+            "native_name": "CustomSessionStart",
+            "matcher": "Session source: `startup` or `resume`."
+          }
+        }
+      }
+    }
+  }
+}
