@@ -60,6 +60,23 @@
         inherit pkgs;
         cacheName = "example";
       };
+      fixtureRegistry = builtins.fromJSON (
+        builtins.readFile ../tests/fixtures/custom-harness-registry.json
+      );
+      fixtureLib = bootstrapLib.mkLib fixtureRegistry;
+      fixtureClaudeSettingsJson = fixtureLib.mkClaudeCodeSettingsJson {
+        inherit pkgs;
+      };
+      vendorProfilesJson = pkgs.writeText "vendor-profiles.json" (
+        builtins.toJSON bootstrapLib.vendorProfiles
+      );
+      fixtureVendorProfilesJson = pkgs.writeText "fixture-vendor-profiles.json" (
+        builtins.toJSON fixtureLib.vendorProfiles
+      );
+      harnessSpecsEvalPassed = import ../tests/nix/harness-specs-eval.nix {
+        inherit (pkgs) lib;
+        inherit bootstrapLib fixtureRegistry;
+      };
     in
     {
       nixDevModules = {
@@ -98,8 +115,17 @@
         json-validate = pkgs.runCommand "check-json-validate" { nativeBuildInputs = [ pkgs.jq ]; } ''
           jq -e . ${antigravityEnvJson} >/dev/null
           jq -e . ${claudeSettingsJson} >/dev/null
+          jq -e . ${fixtureClaudeSettingsJson} >/dev/null
+          jq -e . ${vendorProfilesJson} >/dev/null
+          jq -e . ${fixtureVendorProfilesJson} >/dev/null
           touch "$out"
         '';
+
+        harness-specs-eval =
+          assert harnessSpecsEvalPassed;
+          pkgs.runCommand "check-harness-specs-eval" { } ''
+            touch "$out"
+          '';
 
         bats =
           pkgs.runCommand "check-bats"
@@ -122,6 +148,10 @@
               CACHIX_WATCH_EXEC_GENERIC = cachixWatchExecGeneric;
               CACHIX_POST_BUILD_HOOK = cachixPostBuildHook;
               CACHIX_POST_BUILD_HOOK_GENERIC = cachixPostBuildHookGeneric;
+              HARNESS_SPECS_REGISTRY_JSON = inputs.agent-harness-specs.lib.registryJsonPath;
+              VENDOR_PROFILES_JSON = vendorProfilesJson;
+              FIXTURE_CLAUDE_SETTINGS_JSON = fixtureClaudeSettingsJson;
+              FIXTURE_VENDOR_PROFILES_JSON = fixtureVendorProfilesJson;
             }
             ''
               bash ${../scripts/run-tests.sh} ${../tests}

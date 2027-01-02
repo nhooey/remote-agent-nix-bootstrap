@@ -8,16 +8,28 @@
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
     systems.url = "github:nix-systems/default";
+    agent-harness-specs = {
+      url = "github:nhooey/agent-harness-specs";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        flake-parts.follows = "flake-parts";
+        systems.follows = "systems";
+      };
+    };
   };
 
   outputs =
     inputs@{
+      agent-harness-specs,
       flake-parts,
       nixpkgs,
       ...
     }:
     let
-      bootstrapLib = import ./lib { inherit (nixpkgs) lib; };
+      bootstrapLib = import ./lib {
+        inherit (nixpkgs) lib;
+        harnessSpecsRegistry = agent-harness-specs.lib.registry;
+      };
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = import inputs.systems;
